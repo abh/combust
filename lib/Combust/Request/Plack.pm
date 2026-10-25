@@ -38,6 +38,16 @@ has 'notes_container' => (
     handles => {notes => 'accessor',},
 );
 
+# A body the parser can't read (for example a truncated multipart
+# upload) is the client's fault: answer 400 instead of letting the
+# parser's exception become a 500.
+around '_parse_request_body' => sub {
+    my ($orig, $self, @args) = @_;
+    eval { $self->$orig(@args); 1 } and return;
+    warn "invalid request body: $@";
+    die "400\n";
+};
+
 sub remote_ip {
     shift->address;
 }
