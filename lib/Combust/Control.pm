@@ -8,7 +8,7 @@ use Digest::SHA        qw(sha1_hex);
 use HTML::Entities     ();
 use HTTP::Date         ();
 use Encode             qw(encode_utf8);
-use Scalar::Util       qw(looks_like_number reftype);
+use Scalar::Util       qw(blessed looks_like_number reftype);
 use IO::Compress::Gzip qw(gzip $GzipError);
 
 # TODO: figure out why we use this; remove it if possible
@@ -241,13 +241,24 @@ sub evaluate_template {
 
     unless (defined $output) {
         my $err = $self->tt->error || $@;
-        warn(   (ref $self ? ref $self : $self) . "  - "
-              . $self->request->request_url
-              . " - error processing template $template: $err");
+        unless ($self->{_missing_template_is_404} && $self->_is_missing_template($err, $template)) {
+            warn(   (ref $self ? ref $self : $self) . "  - "
+                  . $self->request->request_url
+                  . " - error processing template $template: $err");
+        }
         die $err;
     }
 
     return $output;
+}
+
+sub _is_missing_template {
+    my ($self, $err, $template) = @_;
+    return
+         blessed($err)
+      && $err->isa('Template::Exception')
+      && $err->type eq 'file'
+      && $err->info eq "$template: not found";
 }
 
 my $ctemplate;

@@ -53,14 +53,16 @@ sub render {
         return 404;
     }
 
-    my $output = eval { $self->evaluate_template($template); };
-    if (my $err = $@ or !defined $output) {
-        warn "TT ERROR: ", $self->tt->error;
-        warn "ERROR: $err";
+    my $output = eval {
+        local $self->{_missing_template_is_404} = 1;
+        $self->evaluate_template($template);
+    };
+    if (my $err = $@) {
+        return 404 if $self->_is_missing_template($err, $template);
         $self->request->notes('error', $err);
-        return 404 if $err =~ m/: not found/;
         return 500;
     }
+    return 500 unless defined $output;
 
     return OK, $output, $content_type;
 }
