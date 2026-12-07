@@ -55,7 +55,10 @@ sub remote_ip {
 sub req_param {
     my ($self, $param) = (shift, shift);
     $self->args->{$param} = shift if @_;
-    return utf8_safe($self->parameters->{$param});
+
+    # scalar: a missing parameter is undef, not an empty list, so
+    # (key => $req->req_param('x'), ...) keeps its pairs aligned.
+    return scalar utf8_safe($self->parameters->{$param});
 }
 
 sub args {
