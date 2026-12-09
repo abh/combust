@@ -70,9 +70,15 @@ sub run {
 
     if ($self->can('init')) {
         ($status, $output, $content_type) = eval { $self->init };
-        if ($@) {
-            cluck "$self->init died: $@";
-            return SERVER_ERROR;
+        if (my $err = $@) {
+
+            # A "400\n" style death (for example from the request body
+            # parser) carries the status to answer with, as in do_request.
+            unless ($err =~ m{^(\d{3})\n}) {
+                cluck "$self->init died: $err";
+                return SERVER_ERROR;
+            }
+            ($status, $output, $content_type) = ($1, undef, undef);
         }
 
         # normalize various returns slightly
@@ -122,6 +128,7 @@ sub _process_status {
         $error_header = 'Bad Request'         if $status == 400;
         $error_header = 'Permission Denied'   if $status == 403;
         $error_header = 'File not found'      if $status == 404;
+        $error_header = 'Too Many Requests'   if $status == 429;
         $error_header = 'Server Error'        if $status == 500;
         $error_header = 'Service Unavailable' if $status == 503;
 
@@ -242,8 +249,10 @@ sub evaluate_template {
     unless (defined $output) {
         my $err = $self->tt->error || $@;
         unless ($self->{_missing_template_is_404} && $self->_is_missing_template($err, $template)) {
+            # The query can hold OAuth codes and state; keep it out of the log.
+            (my $url = $self->request->request_url) =~ s/\?.*//s;
             warn(   (ref $self ? ref $self : $self) . "  - "
-                  . $self->request->request_url
+                  . $url
                   . " - error processing template $template: $err");
         }
         die $err;
