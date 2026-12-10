@@ -2,6 +2,7 @@ package Combust::Request::Plack;
 use Moose;
 use MooseX::NonMoose;
 use Plack::Request;
+use Hash::MultiValue;
 use Combust::Request::URI;
 use Combust::Util qw(utf8_safe);
 extends 'Plack::Request';
@@ -41,10 +42,16 @@ has 'notes_container' => (
 # A body the parser can't read (for example a truncated multipart
 # upload) is the client's fault: answer 400 instead of letting the
 # parser's exception become a 500.
+#
+# Only the first read dies. The body is then recorded as empty, so the
+# 400 error page can read parameters (a signed-in page's navigation
+# does) without dying again outside any handler.
 around '_parse_request_body' => sub {
     my ($orig, $self, @args) = @_;
     eval { $self->$orig(@args); 1 } and return;
     warn "invalid request body: $@";
+    $self->env->{'plack.request.body_parameters'} = [];
+    $self->env->{'plack.request.upload'}          = Hash::MultiValue->new;
     die "400\n";
 };
 
