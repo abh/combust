@@ -7,6 +7,8 @@ use Combust::Config;
 use Combust::Site;
 use Combust::Request::Plack;
 use Combust::Constant qw(DECLINED);
+use OpenTelemetry::Context;
+use OpenTelemetry::Trace;
 use File::Path qw(mkpath);
 
 my $config = Combust::Config->new;
@@ -72,8 +74,35 @@ has 'rewriter' => (
     required => 0,
 );
 
+# One process serves every request (bin/httpd runs plackup with
+# Net::Async::HTTP::Server), and an exception that reaches the server
+# ends that process. Catch it here, log it and answer a plain 500
+# without rendering a template; the error page may be what died.
 sub exec {
+    my ($self, $env) = @_;
 
+    my $r;
+    return $r if eval { $r = $self->_exec($env); 1 };
+
+    my $err = $@ || 'unknown error';
+
+    my $span = OpenTelemetry::Trace->span_from_context(OpenTelemetry::Context->current);
+    $span->record_exception($err);
+
+    # PATH_INFO has no query; the query can hold OAuth codes and state.
+    chomp(my $msg = "$err");
+    warn "Combust::App: $env->{REQUEST_METHOD} $env->{PATH_INFO} died: $msg\n";
+
+    my @headers = ('Content-Type' => 'text/plain; charset=utf-8');
+
+    # The access log reads it, as for the responses the controller sends.
+    push @headers, 'TraceID' => $span->context->hex_trace_id
+      if $span->context->valid;
+
+    return [500, \@headers, ["Server Error\n"]];
+}
+
+sub _exec {
     my ($self, $env) = @_;
     my $request = $self->setup_request($env);
 

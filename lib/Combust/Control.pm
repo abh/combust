@@ -136,7 +136,9 @@ sub _process_status {
         $self->tpl_param('error_header' => $error_header);
         $self->tpl_param('error_uri'    => $self->request->uri);
 
-        $$output = $self->evaluate_template("error/error.html")
+        # evaluate_template logs a template error before it dies; answer
+        # the status with the plain text then, as for an empty page.
+        $$output = eval { $self->evaluate_template("error/error.html") }
           || "Error $status";
     }
 
