@@ -246,9 +246,12 @@ sub build {
             $files = _get_git_tree($root, $dir);
         }
         else {
-            # No versions; static_url then uses the file times in devel.
-            # Exiting here would also stop a devel server, which calls
-            # build() from new().
+            # Outside devel, leave an existing manifest alone.
+            exit if $deployment_mode ne 'devel' and -e $json_file;
+
+            # Otherwise write one with no versions: a devel server calls
+            # build() from new(), so exiting would stop it, and static_url
+            # then uses the file times.
             warn "Could not find .svn or .git directory\n" if $deployment_mode eq 'devel';
         }
 
